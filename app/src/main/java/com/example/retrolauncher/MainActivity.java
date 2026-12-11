@@ -25,8 +25,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-public class MainActivity extends Part4 {
-    // ---------- settings ----------
+public class MainActivity extends Part6 {
     void srow(LinearLayout l, String label, String value, Runnable r) {
         LinearLayout h = new LinearLayout(this);
         h.setGravity(Gravity.CENTER_VERTICAL);
@@ -58,7 +57,6 @@ public class MainActivity extends Part4 {
     }
 
     String onoff(boolean b) { return b ? "ON" : "OFF"; }
-
     void toggle(String key, boolean def) { sp.edit().putBoolean(key, !sp.getBoolean(key, def)).apply(); showSettings(page); }
 
     void pick(final String key, String title, final String[] names, final int[] vals, int def) {
@@ -78,13 +76,24 @@ public class MainActivity extends Part4 {
     }
 
     String shorten(String s, int n) { return s.length() > n ? s.substring(0, n) + "..." : s; }
+    String hex(int c) { return String.format("%06X", c & 0xFFFFFF); }
+
+    void openSetting(String action) {
+        try { startActivity(new Intent(action)); }
+        catch (Exception e) {
+            try { startActivity(new Intent(Settings.ACTION_SETTINGS)); toast("Opened main settings instead"); }
+            catch (Exception e2) { toast("Can't open settings"); }
+        }
+    }
+
+    String[] numNames(int[] v) { String[] n = new String[v.length]; for (int i = 0; i < v.length; i++) n[i] = "" + v[i]; return n; }
 
     void showSettings(String p) {
         screen = "settings";
         page = p;
         setup();
-        String[] titles = {"", "look", "home", "cal", "weather", "apps", "order", "system"};
-        String[] names = {"SETTINGS", "APPEARANCE", "HOME SCREEN", "CALENDAR", "WEATHER", "APPS", "HOME APPS", "SYSTEM"};
+        String[] titles = {"", "look", "home", "cal", "weather", "apps", "order", "phone", "system"};
+        String[] names = {"SETTINGS", "APPEARANCE", "HOME SCREEN", "CALENDAR", "WEATHER", "APPS", "HOME APPS", "PHONE SETTINGS", "LAUNCHER"};
         String title = "SETTINGS";
         for (int i = 0; i < titles.length; i++) if (titles[i].equals(p)) title = names[i];
         LinearLayout c = col();
@@ -97,20 +106,46 @@ public class MainActivity extends Part4 {
 
         final int[] i01 = {0, 1}, i012 = {0, 1, 2};
         if (p.isEmpty()) {
-            srow(l, "APPEARANCE", TN[Math.max(0, Math.min(TN.length - 1, sp.getInt("theme", 0)))], () -> showSettings("look"));
+            srow(l, "PHONE SETTINGS", "WI-FI, DISPLAY...", () -> showSettings("phone"));
+            srow(l, "APPEARANCE", TN2[themeIndex()], () -> showSettings("look"));
             srow(l, "HOME SCREEN", WN[sp.getInt("w1", 0)] + " / " + WN[sp.getInt("w2", 0)], () -> showSettings("home"));
             srow(l, "CALENDAR", has(Manifest.permission.READ_CALENDAR) ? "ALLOWED" : "NOT ALLOWED", () -> showSettings("cal"));
             srow(l, "WEATHER", onoff(sp.getBoolean("weather", false)), () -> showSettings("weather"));
-            srow(l, "APPS", "HOME / HIDDEN", () -> showSettings("apps"));
-            srow(l, "SYSTEM", "", () -> showSettings("system"));
+            srow(l, "APPS", "HOME / HIDDEN / RARE", () -> showSettings("apps"));
+            srow(l, "LAUNCHER", "", () -> showSettings("system"));
+        } else if (p.equals("phone")) {
+            srow(l, "OPEN PHONE SETTINGS APP", "", () -> openSetting("android.settings.SETTINGS"));
+            String[][] ps = {{"WI-FI","android.settings.WIFI_SETTINGS"},{"BLUETOOTH","android.settings.BLUETOOTH_SETTINGS"},
+                {"MOBILE NETWORK","android.settings.WIRELESS_SETTINGS"},{"AIRPLANE MODE","android.settings.AIRPLANE_MODE_SETTINGS"},
+                {"VPN","android.settings.VPN_SETTINGS"},{"NFC","android.settings.NFC_SETTINGS"},
+                {"DISPLAY","android.settings.DISPLAY_SETTINGS"},{"SOUND","android.settings.SOUND_SETTINGS"},
+                {"BATTERY SAVER","android.settings.BATTERY_SAVER_SETTINGS"},{"STORAGE","android.settings.INTERNAL_STORAGE_SETTINGS"},
+                {"APPS (MANAGE / UNINSTALL)","android.settings.APPLICATION_SETTINGS"},{"DEFAULT APPS","android.settings.MANAGE_DEFAULT_APPS_SETTINGS"},
+                {"LOCATION","android.settings.LOCATION_SOURCE_SETTINGS"},{"SECURITY","android.settings.SECURITY_SETTINGS"},
+                {"PRIVACY","android.settings.PRIVACY_SETTINGS"},{"DATE AND TIME","android.settings.DATE_SETTINGS"},
+                {"LANGUAGE","android.settings.LOCALE_SETTINGS"},{"ACCESSIBILITY","android.settings.ACCESSIBILITY_SETTINGS"},
+                {"DEVELOPER OPTIONS","android.settings.APPLICATION_DEVELOPMENT_SETTINGS"},{"ABOUT PHONE","android.settings.DEVICE_INFO_SETTINGS"}};
+            for (final String[] s : ps) srow(l, s[0], "", () -> openSetting(s[1]));
         } else if (p.equals("look")) {
             final int theme = sp.getInt("theme", 0);
-            srow(l, "THEME", TN[Math.max(0, Math.min(TN.length - 1, theme))], () ->
-                choose("Theme", TN, theme, w -> { sp.edit().putInt("theme", w).apply(); showSettings("look"); }));
-            srow(l, "FOLLOW SUN (LCD / DARK)", onoff(sp.getBoolean("sun", false)), () -> {
+            srow(l, "THEME", TN2[Math.max(0, Math.min(TN2.length - 1, theme))], () ->
+                choose("Theme", TN2, theme, w -> { sp.edit().putInt("theme", w).apply(); showSettings("look"); }));
+            sec(l, "CUSTOM COLOURS");
+            srow(l, "BACKGROUND", hex(sp.getInt("cbg", 0xFFABB890)), () -> pickColor("Background", sp.getInt("cbg", 0xFFABB890), col -> {
+                sp.edit().putInt("cbg", col).putInt("theme", TN2.length - 1).apply(); showSettings("look"); }));
+            srow(l, "TEXT AND ICONS", hex(sp.getInt("cfg", 0xFF1E2418)), () -> pickColor("Text and icons", sp.getInt("cfg", 0xFF1E2418), col -> {
+                sp.edit().putInt("cfg", col).putInt("theme", TN2.length - 1).apply(); showSettings("look"); }));
+            sec(l, "DAY AND NIGHT");
+            srow(l, "FOLLOW SUN", onoff(sp.getBoolean("sun", false)), () -> {
                 if (!sp.getBoolean("sun", false)) ensure(Manifest.permission.ACCESS_COARSE_LOCATION);
                 toggle("sun", false);
             });
+            final int dt = sp.getInt("dayTheme", 0), nt = sp.getInt("nightTheme", 1);
+            srow(l, "DAY THEME", TN2[Math.max(0, Math.min(TN2.length - 1, dt))], () ->
+                choose("Day theme", TN2, dt, w -> { sp.edit().putInt("dayTheme", w).apply(); showSettings("look"); }));
+            srow(l, "NIGHT THEME", TN2[Math.max(0, Math.min(TN2.length - 1, nt))], () ->
+                choose("Night theme", TN2, nt, w -> { sp.edit().putInt("nightTheme", w).apply(); showSettings("look"); }));
+            sec(l, "GENERAL");
             String[] in = {"PIXEL GLYPHS", "FROM APP", "NONE"};
             srow(l, "ICONS", pickName("icons", in, i012, 0), () -> pick("icons", "Icons", in, i012, 0));
             String[] cn = {"AUTO", "12 HOUR", "24 HOUR"};
@@ -121,9 +156,7 @@ public class MainActivity extends Part4 {
             srow(l, "STATUS BAR (TOP)", sp.getBoolean("hidestatus", false) ? "HIDDEN" : "SHOWN", () -> toggle("hidestatus", false));
             srow(l, "NAVIGATION BAR (BOTTOM)", sp.getBoolean("hidenav", false) ? "HIDDEN" : "SHOWN", () -> toggle("hidenav", false));
             srow(l, "SWIPE GESTURES", onoff(sp.getBoolean("swipe", true)), () -> toggle("swipe", true));
-            note(l, "Hidden bars come back for a moment when you swipe from the screen edge. "
-                + "Swipe gestures: swipe up from the bottom bar to open APPS, swipe down from the top area to open notifications. "
-                + "Gesture or 3-button navigation is a system setting, and some phones switch to 3-button when a non-default launcher is used.");
+            note(l, "Hidden bars come back for a moment when you swipe from the screen edge. Swipe up from the bottom bar opens APPS, swipe down from the top area opens notifications.");
         } else if (p.equals("home")) {
             for (int k = 1; k <= 2; k++) {
                 final int kk = k;
@@ -138,10 +171,27 @@ public class MainActivity extends Part4 {
             srow(l, "TIME + CITY", onoff(sp.getBoolean("cellT", true)), () -> toggle("cellT", true));
             srow(l, "BATTERY", onoff(sp.getBoolean("cellB", true)), () -> toggle("cellB", true));
             srow(l, "VPN STATUS", onoff(sp.getBoolean("cellV", true)), () -> toggle("cellV", true));
-            sec(l, "LAYOUT");
-            String[] gn = {"3", "4", "5"};
-            int[] gv = {3, 4, 5};
-            srow(l, "APP GRID COLUMNS", pickName("cols", gn, gv, 4), () -> pick("cols", "Columns", gn, gv, 4));
+            sec(l, "HOME APPS");
+            String[] ln = {"GRID", "LIST"};
+            srow(l, "LAYOUT", pickName("hlayout", ln, i01, 0), () -> pick("hlayout", "Layout", ln, i01, 0));
+            int[] cv = {3, 4, 5, 6};
+            srow(l, "GRID COLUMNS", pickName("cols", numNames(cv), cv, 4), () -> pick("cols", "Columns", numNames(cv), cv, 4));
+            int[] iz = {28, 36, 44, 50, 60, 72, 84};
+            srow(l, "ICON SIZE", pickName("isize", numNames(iz), iz, 50), () -> pick("isize", "Icon size", numNames(iz), iz, 50));
+            String[] st = {"PLAIN", "BOXED", "FILLED"};
+            srow(l, "ICON STYLE", pickName("istyle", st, i012, 0), () -> pick("istyle", "Icon style", st, i012, 0));
+            srow(l, "LABELS", onoff(sp.getBoolean("labels", true)), () -> toggle("labels", true));
+            int[] ls = {9, 10, 11, 12, 13, 14, 16};
+            srow(l, "LABEL SIZE", pickName("lsize", numNames(ls), ls, 12), () -> pick("lsize", "Label size", numNames(ls), ls, 12));
+            int[] rg = {0, 4, 10, 16, 24, 32};
+            srow(l, "ROW SPACING", pickName("rowgap", numNames(rg), rg, 10), () -> pick("rowgap", "Row spacing", numNames(rg), rg, 10));
+            int[] cg = {0, 2, 6, 10, 16};
+            srow(l, "COLUMN SPACING", pickName("colgap", numNames(cg), cg, 2), () -> pick("colgap", "Column spacing", numNames(cg), cg, 2));
+            sec(l, "SCREEN");
+            int[] ep = {6, 12, 20, 28, 36};
+            srow(l, "SIDE PADDING", pickName("epad", numNames(ep), ep, 20), () -> pick("epad", "Side padding", numNames(ep), ep, 20));
+            int[] tg = {0, 8, 16, 24, 36, 48};
+            srow(l, "EXTRA TOP SPACE", pickName("topgap", numNames(tg), tg, 0), () -> pick("topgap", "Extra top space", numNames(tg), tg, 0));
             srow(l, "MEDIA BUTTONS", onoff(sp.getBoolean("media", true)), () -> toggle("media", true));
         } else if (p.equals("cal")) {
             boolean ok = has(Manifest.permission.READ_CALENDAR);
@@ -153,9 +203,8 @@ public class MainActivity extends Part4 {
             srow(l, "SOURCES", cs.isEmpty() ? "ALL" : cs.size() + " SELECTED", () -> pickCalendars());
             String[] rn = {"TODAY", "NEXT 2 DAYS", "NEXT 7 DAYS"};
             srow(l, "RANGE", pickName("crange", rn, i012, 0), () -> pick("crange", "Range", rn, i012, 0));
-            String[] mn = {"3", "5", "8"};
             int[] mv = {3, 5, 8};
-            srow(l, "MAX EVENTS SHOWN", pickName("cmax", mn, mv, 3), () -> pick("cmax", "Max events", mn, mv, 3));
+            srow(l, "MAX EVENTS SHOWN", pickName("cmax", numNames(mv), mv, 3), () -> pick("cmax", "Max events", numNames(mv), mv, 3));
             srow(l, "ALL-DAY EVENTS", onoff(sp.getBoolean("call", true)), () -> toggle("call", true));
             srow(l, "INCLUDE EARLIER TODAY", onoff(sp.getBoolean("cpast", false)), () -> toggle("cpast", false));
             note(l, "Put the Calendar widget on the home screen under HOME SCREEN.");
@@ -168,9 +217,7 @@ public class MainActivity extends Part4 {
             sec(l, "SOURCE");
             srow(l, "PROVIDER", PN[Math.max(0, Math.min(3, prov))], () ->
                 choose("Weather provider", PN, prov, w -> { sp.edit().putInt("wprov", w).remove("wt").apply(); showSettings("weather"); }));
-            if (prov >= 1) {
-                srow(l, "API KEY", sp.getString("wkey", "").isEmpty() ? "NOT SET" : "SET", () -> textPref("wkey", "API key", false));
-            }
+            if (prov >= 1) srow(l, "API KEY", sp.getString("wkey", "").isEmpty() ? "NOT SET" : "SET", () -> textPref("wkey", "API key", false));
             if (prov == 3) {
                 srow(l, "URL TEMPLATE", sp.getString("wurl", "").isEmpty() ? "NOT SET" : shorten(sp.getString("wurl", ""), 18), () -> textPref("wurl", "URL ({lat} {lon} {key})", true));
                 srow(l, "TEMPERATURE PATH", sp.getString("wtpath", "").isEmpty() ? "NOT SET" : sp.getString("wtpath", ""), () -> textPref("wtpath", "JSON path to temperature, e.g. current.temp", false));
@@ -206,15 +253,16 @@ public class MainActivity extends Part4 {
             srow(l, "UPDATE EVERY", pickName("wint", iv, ivv, 30), () -> pick("wint", "Update interval", iv, ivv, 30));
             sec(l, "STATUS");
             final String err = sp.getString("werr", "");
-            String st = !err.isEmpty() ? "ERROR" : (sp.contains("wt") ? "UPDATED " + fmtTime(sp.getLong("wt", 0)) : "NOT YET");
-            srow(l, "LAST UPDATE", st, () -> { if (!err.isEmpty()) new AlertDialog.Builder(this).setMessage(err).setPositiveButton("OK", null).show(); });
+            String stt = !err.isEmpty() ? "ERROR" : (sp.contains("wt") ? "UPDATED " + fmtTime(sp.getLong("wt", 0)) : "NOT YET");
+            srow(l, "LAST UPDATE", stt, () -> { if (!err.isEmpty()) new AlertDialog.Builder(this).setMessage(err).setPositiveButton("OK", null).show(); });
             srow(l, "REFRESH NOW", "", () -> { sp.edit().remove("werr").apply(); fetchWeather(true); toast("Refreshing"); });
             note(l, "Your API key is stored on this phone only. Open-Meteo needs no key.");
         } else if (p.equals("apps")) {
-            srow(l, "HOME APPS", ess().size() + " / " + MAX_ESS, () -> showSettings("order"));
-            srow(l, "HIDDEN APPS", "" + hidden().size(), () -> showHidden());
+            srow(l, "HOME APPS (ORDER / REMOVE)", "" + ess().size(), () -> showSettings("order"));
+            srow(l, "RARELY USED", "" + rareSet().size(), () -> pickApps("Rarely used apps", "rare"));
+            srow(l, "HIDDEN APPS", "" + hidden().size(), () -> pickApps("Hidden apps", "hidden"));
             srow(l, "REFRESH APP LIST", "", () -> { appsDirty = true; showSettings("apps"); toast("App list refreshed"); });
-            note(l, "Web apps (PWAs) added from your browser appear here once this launcher is your default home app. Add them again if they were added before.");
+            note(l, "RARELY USED apps move to their own tab in APPS. HIDDEN apps disappear from every list, which is handy for apps you can't uninstall. Tick or untick apps in the list to change them.");
         } else if (p.equals("order")) {
             final List<String> es = ess();
             if (es.isEmpty()) l.addView(tv("No home apps yet.", 14));
@@ -250,11 +298,11 @@ public class MainActivity extends Part4 {
         } else if (p.equals("system")) {
             srow(l, "CHANGE HOME APP", "", () -> {
                 try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
-                catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                catch (Exception e) { openSetting("android.settings.SETTINGS"); }
             });
-            srow(l, "APP PERMISSIONS", "", () ->
+            srow(l, "LAUNCHER PERMISSIONS", "", () ->
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
-            srow(l, "RESET ALL SETTINGS", "", () -> confirm("Reset everything, including home apps, notes and habits?", () -> {
+            srow(l, "RESET ALL LAUNCHER SETTINGS", "", () -> confirm("Reset everything, including home apps, notes and habits?", () -> {
                 sp.edit().clear().apply();
                 appsDirty = true;
                 showSettings("");
@@ -300,19 +348,5 @@ public class MainActivity extends Part4 {
                 showSettings("cal");
             })
             .setNegativeButton("Cancel", null).show();
-    }
-
-    void showHidden() {
-        final List<App> hs = new ArrayList<>();
-        Set<String> h = hidden();
-        for (App a : all) if (h.contains(a.key)) hs.add(a);
-        if (hs.isEmpty()) { toast("No hidden apps"); return; }
-        String[] names = new String[hs.size()];
-        for (int i = 0; i < names.length; i++) names[i] = hs.get(i).label;
-        new AlertDialog.Builder(this).setTitle("Tap to unhide").setItems(names, (dlg, w) -> {
-            Set<String> hh = hidden(); hh.remove(hs.get(w).key);
-            sp.edit().putStringSet("hidden", hh).apply();
-            showSettings("apps");
-        }).show();
     }
 }
