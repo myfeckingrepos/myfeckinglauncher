@@ -11,6 +11,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Use permanent signing key
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/.android
+          echo "$KS_B64" | base64 -d > /tmp/release.keystore
+          rm -f ~/.android/debug.keystore
+          keytool -importkeystore -srckeystore /tmp/release.keystore -srcstorepass "$KS_PASS" -srcalias launcher -destkeystore ~/.android/debug.keystore -deststoretype pkcs12 -deststorepass android -destalias androiddebugkey -destkeypass android -noprompt
+          keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i -E "fingerprint|alias"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
