@@ -17,9 +17,11 @@ jobs:
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           mkdir -p ~/.android
-          echo "$KS_B64" | base64 -d > /tmp/release.keystore
+          printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > /tmp/release.keystore
+          PASS=$(printf '%s' "$KS_PASS" | tr -d '[:space:]')
+          echo "keystore bytes: $(wc -c < /tmp/release.keystore), password length: ${#PASS}"
           rm -f ~/.android/debug.keystore
-          keytool -importkeystore -srckeystore /tmp/release.keystore -srcstorepass "$KS_PASS" -srcalias launcher -destkeystore ~/.android/debug.keystore -deststoretype pkcs12 -deststorepass android -destalias androiddebugkey -destkeypass android -noprompt
+          keytool -importkeystore -srckeystore /tmp/release.keystore -srcstorepass "$PASS" -srcalias launcher -destkeystore ~/.android/debug.keystore -deststoretype pkcs12 -deststorepass android -destalias androiddebugkey -destkeypass android -noprompt
           keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i -E "fingerprint|alias"
       - uses: gradle/actions/setup-gradle@v4
         with:
