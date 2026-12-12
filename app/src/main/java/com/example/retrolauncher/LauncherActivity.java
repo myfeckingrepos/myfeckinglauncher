@@ -24,7 +24,6 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -32,11 +31,20 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
 public class LauncherActivity extends MainActivity {
-    static final int S_IDLE = 0, S_LISTEN = 1, S_THINK = 2, S_TALK = 3, S_ERR = 4;
-    volatile int aiState = S_IDLE;
+    static final int S_IDLE = 0, S_LISTEN = 1, S_THINK = 2, S_TALK = 3, S_ERR = 4, S_SLEEP = 5, S_WAKE = 6, S_GROGGY = 7;
+    volatile int aiState = S_SLEEP;
     volatile boolean aiCancel = false, aiStreamDone = true;
     java.util.concurrent.atomic.AtomicInteger ttsPending = new java.util.concurrent.atomic.AtomicInteger(0);
-    String aiStatus = "TAP TO TALK", aiQuestion = "", aiReply = "", pendingSpeech = "";
+    String aiStatus = "ASLEEP - TAP TO WAKE", aiQuestion = "", aiReply = "", pendingSpeech = "", aiLinksRaw = "";
+    boolean needsWarm = true, inLinks = false;
+    long wakeStart = 0;
+    List<String[]> aiLinks = new ArrayList<>();
+    LinearLayout aiLinksBox;
+    Runnable sleepRun = new Runnable() {
+        @Override public void run() {
+            if (aiState == S_IDLE || aiState == S_ERR) { needsWarm = true; setAi(S_SLEEP, "ASLEEP - TAP TO WAKE"); }
+        }
+    };
     TextView aiReplyView, aiStatusView;
     View aiFace;
     SpeechRecognizer recognizer;
@@ -64,7 +72,34 @@ public class LauncherActivity extends MainActivity {
             int st = aiState;
             boolean blink = (st == S_IDLE || st == S_TALK) && t >= nextBlink && t < nextBlink + 2;
             if (t >= nextBlink + 2) nextBlink = t + 15 + (int) (Math.random() * 25);
-            if (st == S_ERR) {
+            if (st == S_SLEEP) {
+                r(c, u, ox, oy, 7, 8, 5, 1); r(c, u, ox, oy, 20, 8, 5, 1);
+                r(c, u, ox, oy, 6, 7, 1, 1); r(c, u, ox, oy, 12, 7, 1, 1);
+                r(c, u, ox, oy, 19, 7, 1, 1); r(c, u, ox, oy, 25, 7, 1, 1);
+                r(c, u, ox, oy, 14, 13, 4, ((t / 8) % 2 == 0) ? 1 : 2);
+                for (int k = 0; k < 2; k++) {
+                    int ph = (t / 2 + k * 12) % 24;
+                    int zx = 22 + ph / 6, zy = 9 - ph / 3;
+                    if (k == 0) { r(c, u, ox, oy, zx, zy, 3, 1); r(c, u, ox, oy, zx + 1, zy + 1, 1, 1); r(c, u, ox, oy, zx, zy + 2, 3, 1); }
+                    else { r(c, u, ox, oy, zx, zy, 5, 1); r(c, u, ox, oy, zx + 3, zy + 1, 1, 1); r(c, u, ox, oy, zx + 2, zy + 2, 1, 1); r(c, u, ox, oy, zx + 1, zy + 3, 1, 1); r(c, u, ox, oy, zx, zy + 4, 5, 1); }
+                }
+            } else if (st == S_WAKE) {
+                float pr = Math.min(1f, (System.currentTimeMillis() - wakeStart) / 1300f);
+                int eh = pr < 0.2f ? 1 : pr < 0.4f ? 2 : pr < 0.55f ? 1 : pr < 0.8f ? 4 : 7;
+                r(c, u, ox, oy, 7, 11 - eh, 5, eh); r(c, u, ox, oy, 20, 11 - eh, 5, eh);
+                int mh = pr < 0.3f ? 1 : pr < 0.7f ? 5 : 2;
+                r(c, u, ox, oy, 12, 12, 8, mh);
+            } else if (st == S_GROGGY) {
+                int[] hs = {2, 3, 1};
+                int h = hs[(t / 6) % 3];
+                r(c, u, ox, oy, 7, 7, 5, 1); r(c, u, ox, oy, 20, 7, 5, 1);
+                r(c, u, ox, oy, 7, 8, 5, h); r(c, u, ox, oy, 20, 8, 5, h);
+                if ((t / 4) % 2 == 0) { r(c, u, ox, oy, 12, 13, 3, 1); r(c, u, ox, oy, 15, 14, 3, 1); r(c, u, ox, oy, 18, 13, 3, 1); }
+                else { r(c, u, ox, oy, 12, 14, 3, 1); r(c, u, ox, oy, 15, 13, 3, 1); r(c, u, ox, oy, 18, 14, 3, 1); }
+                int n = (t / 4) % 4;
+                for (int i = 0; i < n; i++) r(c, u, ox, oy, 11 + i * 4, 16, 2, 1);
+                r(c, u, ox, oy, 27, 3, 3, 1); r(c, u, ox, oy, 28, 4, 1, 1); r(c, u, ox, oy, 27, 5, 3, 1);
+            } else if (st == S_ERR) {
                 for (int i = 0; i < 5; i++) {
                     r(c, u, ox, oy, 7 + i, 5 + i, 1, 1); r(c, u, ox, oy, 11 - i, 5 + i, 1, 1);
                     r(c, u, ox, oy, 20 + i, 5 + i, 1, 1); r(c, u, ox, oy, 24 - i, 5 + i, 1, 1);
@@ -121,7 +156,7 @@ public class LauncherActivity extends MainActivity {
 
     // ---------- home widget ----------
     @Override void showHome() {
-        aiReplyView = null; aiStatusView = null; aiFace = null;
+        aiReplyView = null; aiStatusView = null; aiFace = null; aiLinksBox = null;
         super.showHome();
         if (!sp.getBoolean("aiOn", false)) return;
         try {
@@ -167,6 +202,10 @@ public class LauncherActivity extends MainActivity {
         aiReplyView = tv(replyText(), 14);
         aiReplyView.setPadding(0, dp(6), 0, dp(6));
         b.addView(aiReplyView);
+        aiLinksBox = new LinearLayout(this);
+        aiLinksBox.setOrientation(LinearLayout.VERTICAL);
+        b.addView(aiLinksBox);
+        renderLinks();
 
         LinearLayout row = new LinearLayout(this);
         TextView type = tv("[ TYPE ]", 13);
@@ -193,11 +232,31 @@ public class LauncherActivity extends MainActivity {
         return s + clean(aiReply).trim();
     }
 
+    void renderLinks() {
+        if (aiLinksBox == null) return;
+        aiLinksBox.removeAllViews();
+        for (final String[] l : aiLinks) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, dp(6), 0, dp(6));
+            TextView t = tv("[" + l[0] + "] " + clean(l[1]) + "  >", 13);
+            row.addView(t);
+            String src = l[3].split("\u00b7")[0].trim();
+            if (!src.isEmpty()) row.addView(tv("    " + src, 10));
+            row.setOnClickListener(v -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(l[2])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception e) { toast("Can't open link"); }
+            });
+            aiLinksBox.addView(row);
+        }
+    }
+
     void refreshReply() { if (aiReplyView != null) aiReplyView.setText(replyText()); }
 
     void setAi(int st, String status) {
         aiState = st;
         aiStatus = status;
+        if (st == S_IDLE || st == S_ERR) schedSleep(); else handler.removeCallbacks(sleepRun);
         if (aiStatusView != null) aiStatusView.setText(status);
         if (aiFace != null) aiFace.invalidate();
     }
@@ -211,7 +270,13 @@ public class LauncherActivity extends MainActivity {
 
     // ---------- talking to the AI ----------
     void onFaceTap() {
-        if (aiState == S_THINK || aiState == S_TALK) { stopAi(); return; }
+        if (aiState == S_WAKE) return;
+        if (aiState == S_SLEEP) {
+            if (aiUrl().isEmpty()) { toast("Set the server address first"); showSettings("ai"); return; }
+            wake(() -> startListening());
+            return;
+        }
+        if (aiState == S_THINK || aiState == S_TALK || aiState == S_GROGGY) { stopAi(); return; }
         if (aiState == S_LISTEN) { try { recognizer.stopListening(); } catch (Exception e) { } return; }
         if (aiUrl().isEmpty()) { toast("Set the server address first"); showSettings("ai"); return; }
         startListening();
@@ -219,8 +284,11 @@ public class LauncherActivity extends MainActivity {
 
     void aiType() {
         if (aiUrl().isEmpty()) { toast("Set the server address first"); showSettings("ai"); return; }
+        if (aiState == S_WAKE) return;
+        final Runnable ask = () -> editText("Ask " + aiName(), "", false, txt -> { if (!txt.isEmpty()) askAi(txt); });
+        if (aiState == S_SLEEP) { wake(ask); return; }
         stopAi();
-        editText("Ask " + aiName(), "", false, txt -> { if (!txt.isEmpty()) askAi(txt); });
+        ask.run();
     }
 
     void startListening() {
@@ -262,6 +330,42 @@ public class LauncherActivity extends MainActivity {
         } catch (Exception e) { setAi(S_ERR, "VOICE ERROR"); }
     }
 
+    void wake(final Runnable after) {
+        needsWarm = true;
+        wakeStart = System.currentTimeMillis();
+        setAi(S_WAKE, "WAKING UP...");
+        warmServer();
+        handler.postDelayed(() -> {
+            if (aiState == S_WAKE) { setAi(S_IDLE, "READY"); if (after != null) after.run(); }
+        }, 1300);
+    }
+
+    void warmServer() {
+        final String url = aiUrl(), token = sp.getString("aiToken", "");
+        if (url.isEmpty()) return;
+        new Thread(() -> {
+            try {
+                HttpURLConnection h = (HttpURLConnection) new URL(url + "/warm").openConnection();
+                h.setRequestMethod("POST");
+                h.setConnectTimeout(5000);
+                h.setDoOutput(true);
+                h.setRequestProperty("Authorization", "Bearer " + token);
+                h.setRequestProperty("Content-Type", "application/json");
+                OutputStream os = h.getOutputStream();
+                os.write("{}".getBytes("UTF-8"));
+                os.close();
+                h.getResponseCode();
+                h.disconnect();
+            } catch (Exception e) { }
+        }).start();
+    }
+
+    void schedSleep() {
+        handler.removeCallbacks(sleepRun);
+        int m = sp.getInt("aiSleep", 5);
+        if (m > 0) handler.postDelayed(sleepRun, m * 60000L);
+    }
+
     void stopAi() {
         aiCancel = true;
         ttsPending.set(0);
@@ -278,8 +382,12 @@ public class LauncherActivity extends MainActivity {
         aiReply = "";
         pendingSpeech = "";
         ttsPending.set(0);
+        inLinks = false; aiLinksRaw = ""; aiLinks.clear();
+        renderLinks();
         refreshReply();
-        setAi(S_THINK, "THINKING...");
+        boolean web = text.toLowerCase(Locale.US).contains("web search");
+        if (needsWarm) setAi(S_GROGGY, web ? "SEARCHING THE WEB..." : "WAKING UP...");
+        else setAi(S_THINK, web ? "SEARCHING THE WEB..." : "THINKING...");
         new Thread(() -> {
             HttpURLConnection h = null;
             try {
@@ -293,6 +401,7 @@ public class LauncherActivity extends MainActivity {
                 JSONObject body = new JSONObject();
                 body.put("message", text);
                 body.put("session", "launcher");
+                body.put("now", new SimpleDateFormat("EEEE, d MMMM yyyy, HH:mm (zzzz)", Locale.US).format(new Date()));
                 OutputStream os = h.getOutputStream();
                 os.write(body.toString().getBytes("UTF-8"));
                 os.close();
@@ -320,15 +429,33 @@ public class LauncherActivity extends MainActivity {
 
     void onAiPiece(String piece) {
         if (aiCancel) return;
-        if (aiState == S_THINK) setAi(S_TALK, sp.getBoolean("aiSpeak", true) ? "SPEAKING" : "REPLYING");
-        aiReply += piece;
-        pendingSpeech += piece;
-        refreshReply();
-        flushSpeech(false);
+        if (inLinks) { aiLinksRaw += piece; return; }
+        int k = piece.indexOf('\u001e');
+        if (k >= 0) { inLinks = true; aiLinksRaw = piece.substring(k + 1); piece = piece.substring(0, k); }
+        if (!piece.isEmpty()) {
+            needsWarm = false;
+            if (aiState == S_THINK || aiState == S_GROGGY) setAi(S_TALK, sp.getBoolean("aiSpeak", true) ? "SPEAKING" : "REPLYING");
+            aiReply += piece;
+            pendingSpeech += piece;
+            refreshReply();
+            flushSpeech(false);
+        }
     }
 
     void onAiDone() {
         aiStreamDone = true;
+        needsWarm = false;
+        if (!aiLinksRaw.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(aiLinksRaw);
+                aiLinks.clear();
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    aiLinks.add(new String[]{o.optString("n"), o.optString("t"), o.optString("u"), o.optString("s")});
+                }
+            } catch (Exception e) { }
+            renderLinks();
+        }
         flushSpeech(true);
         if (ttsPending.get() <= 0) {
             handler.postDelayed(() -> { if (aiStreamDone && ttsPending.get() <= 0 && aiState == S_TALK) setAi(S_IDLE, "TAP TO TALK"); }, 700);
@@ -367,7 +494,8 @@ public class LauncherActivity extends MainActivity {
 
     void aiClear() {
         stopAi();
-        aiQuestion = ""; aiReply = "";
+        aiQuestion = ""; aiReply = ""; aiLinks.clear();
+        renderLinks();
         refreshReply();
         final String url = aiUrl(), token = sp.getString("aiToken", "");
         if (!url.isEmpty()) new Thread(() -> {
@@ -479,6 +607,12 @@ public class LauncherActivity extends MainActivity {
         for (int i = 0; i < sizes.length; i++) if (sizes[i] == cur) ci = i;
         final int cidx = ci;
         addRow(l, "FACE SIZE", sn[ci], () -> choose("Face size", sn, cidx, w -> { sp.edit().putInt("aiSize", sizes[w]).apply(); showSettings("ai"); }));
+        final int[] sl = {1, 2, 5, 10, 30, 0};
+        final String[] sln = {"1 MIN", "2 MIN", "5 MIN", "10 MIN", "30 MIN", "NEVER"};
+        int sc = sp.getInt("aiSleep", 5), si = 2;
+        for (int i = 0; i < sl.length; i++) if (sl[i] == sc) si = i;
+        final int sidx = si;
+        addRow(l, "FALL ASLEEP AFTER", sln[si], () -> choose("Fall asleep after", sln, sidx, w -> { sp.edit().putInt("aiSleep", sl[w]).apply(); showSettings("ai"); }));
         sec2(l, "VOICE");
         addRow(l, "SPEAK REPLIES", sp.getBoolean("aiSpeak", true) ? "ON" : "OFF", () -> {
             sp.edit().putBoolean("aiSpeak", !sp.getBoolean("aiSpeak", true)).apply(); showSettings("ai"); });
