@@ -19,12 +19,14 @@
         </intent>
     </queries>
     <application
-        android:label="Retro Launcher"
+        android:label="MyFeckingLauncher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
-            android:name=".LauncherActivity"
+            android:name=".HomeActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true">
