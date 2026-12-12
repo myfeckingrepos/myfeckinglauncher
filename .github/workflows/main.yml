@@ -27,7 +27,9 @@ jobs:
         with:
           gradle-version: 8.9
       - run: gradle assembleDebug --no-daemon
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk MyFeckingLauncher.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: RetroLauncher-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MyFeckingLauncher
+          path: MyFeckingLauncher.apk
