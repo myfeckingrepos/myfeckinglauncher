@@ -6,11 +6,26 @@ android {
         applicationId 'com.example.retrolauncher'
         minSdk 29
         targetSdk 34
-        versionCode 1
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
         versionName '1.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        mine {
+            if (System.getenv('KS_FILE')) {
+                storeFile file(System.getenv('KS_FILE'))
+                storePassword System.getenv('KS_PASS_CLEAN')
+                keyAlias 'launcher'
+                keyPassword System.getenv('KS_PASS_CLEAN')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (System.getenv('KS_FILE')) signingConfig signingConfigs.mine
+        }
     }
 }
