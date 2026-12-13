@@ -33,10 +33,14 @@ public class HomeActivity extends LauncherActivity {
             LinearLayout h = (LinearLayout) c.getChildAt(0);
             View date = h.getChildAt(0);
             date.setOnClickListener(v -> openCalendarApp());
-            if (timeView != null && timeView.getParent() instanceof View) {
-                ((View) timeView.getParent()).setOnClickListener(v -> openClockApp());
-            }
+            tap(timeView, () -> openClockApp());
+            tap(batView, () -> openBattery());
+            tap(vpnView, () -> openTailscale());
         } catch (Exception e) { }
+    }
+
+    void tap(TextView v, Runnable r) {
+        if (v != null && v.getParent() instanceof View) ((View) v.getParent()).setOnClickListener(x -> r.run());
     }
 
     App findByWords(String... words) {
@@ -62,5 +66,18 @@ public class HomeActivity extends LauncherActivity {
         App a = findByWords("calendar");
         if (a != null) { launch(a); return; }
         toast("No calendar app found");
+    }
+
+    void openBattery() {
+        try { startActivity(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
+        catch (Exception e) { }
+        try { startActivity(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        catch (Exception e) { toast("Can't open battery settings"); }
+    }
+
+    void openTailscale() {
+        App a = findByWords("tailscale");
+        if (a != null) { launch(a); return; }
+        toast("Tailscale not found");
     }
 }
