@@ -11,24 +11,27 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Use permanent signing key
+      - name: Prepare permanent signing key
         env:
           KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          mkdir -p ~/.android
-          printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > /tmp/release.keystore
+          printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.keystore"
           PASS=$(printf '%s' "$KS_PASS" | tr -d '[:space:]')
-          echo "keystore bytes: $(wc -c < /tmp/release.keystore), password length: ${#PASS}"
-          rm -f ~/.android/debug.keystore
-          keytool -importkeystore -srckeystore /tmp/release.keystore -srcstorepass "$PASS" -srcalias launcher -destkeystore ~/.android/debug.keystore -deststoretype pkcs12 -deststorepass android -destalias androiddebugkey -destkeypass android -noprompt
-          keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i -E "fingerprint|alias"
+          echo "::add-mask::$PASS"
+          echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "KS_PASS_CLEAN=$PASS" >> "$GITHUB_ENV"
+          keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$PASS" -alias launcher | grep -i -E "SHA-?256|fingerprint"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
       - run: gradle assembleDebug --no-daemon
       - name: Name the APK
         run: cp app/build/outputs/apk/debug/app-debug.apk MyFeckingLauncher.apk
+      - name: Show APK signing certificate
+        run: |
+          AS="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$AS" verify --print-certs MyFeckingLauncher.apk | grep -i "SHA-256"
       - uses: actions/upload-artifact@v4
         with:
           name: MyFeckingLauncher
